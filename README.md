@@ -1,69 +1,88 @@
 # MediatorSite
 
-A full-stack web application built with **C#** and **ASP.NET Core** (Razor Pages), designed for managing client booking requests, appointment scheduling, and automated notifications for a consulting/mediation service.
+A website for a private mediation practice, built with **C#** and **ASP.NET Core** Razor Pages. It includes appointment booking with double-booking protection, Telegram notifications and an admin page.
 
----
+**Live site:** <https://yulia-mediator.ru/> (in Russian)
 
-### Features
+![Home page of the site: the headline, a sign-up button and the navigation menu](docs/home.png)
 
-* **Calendar & Slot Reservation** — booking form with server-side validation that checks for already-taken time slots and rejects double bookings.
-* **Telegram Bot Integration** — new booking requests trigger an instant real-time notification to the site administrator via the Telegram Bot API, including a quick-reply WhatsApp link.
-* **Admin Portal** — a separate, session-protected admin area for reviewing and managing incoming booking requests.
-* **CI/CD Pipeline** — every push to `main` triggers a GitHub Actions workflow that restores, builds, and runs the automated test suite; the Docker build used for deployment on Render also runs the tests again as a second gate before the image is published.
+> **Online booking is currently switched off.** The public site collects no personal data because of Russian personal data law, so visitors get in touch through messengers instead. The booking code is complete and covered by tests. See [Switching booking on](#switching-booking-on).
 
----
+## Features
 
-### Tech Stack & Architecture
+* **Booking:** a form with a date picker and time slots. Slots that are already taken cannot be selected.
+* **Telegram notifications:** each new request is sent to the site owner through the Telegram Bot API, with a button for replying in WhatsApp.
+* **Admin page:** password-protected, for viewing requests, changing their status and deleting them.
 
-* **Framework:** .NET 9 / ASP.NET Core (Razor Pages)
-* **ORM & Database:** Entity Framework Core with SQLite, using code-first migrations applied automatically on startup
-* **Integrations:** Telegram Bot API (via `IHttpClientFactory`)
-* **Security:** Session-based access control for the admin area; secrets and connection strings supplied via environment variables / configuration, kept out of source control
-* **Testing:** xUnit unit tests (`MediatorSite.Tests`)
-* **CI/CD:** GitHub Actions (build + test on every push) and a multi-stage Dockerfile deployed to Render, with `dotnet test` gating the production image build
+## Tech stack
 
----
+* .NET 9, ASP.NET Core Razor Pages
+* Entity Framework Core with SQLite; migrations run at startup
+* xUnit and `WebApplicationFactory` for tests
+* GitHub Actions, Docker, Render
 
-### Project Structure
+## Design decisions
 
-* **`Pages/`** — Razor Pages (UI & page models), including the public booking page and the `Admin` page
-  * **`Shared/`** — layouts and partial views
-* **`Models/`** — `AppDbContext` and EF Core entity classes (e.g. `Booking`)
-* **`Utilities/`** — small standalone helpers, e.g. `MarkdownSanitizer` for escaping Telegram Markdown in user input
-* **`Migrations/`** — EF Core database migrations
-* **`MediatorSite.Tests/`** — xUnit test project
-* **`.github/workflows/`** — CI pipeline definition (`build.yml`)
-* **`appsettings.json`** / **`appsettings.Development.json`** — configuration (secrets excluded from source control)
+* **No double bookings:** the code checks whether a slot is free, and a unique index in the database has the last word. If two visitors take the same slot at the same moment, one gets it and the other sees a clear message.
+* **No mass assignment:** the form binds to `BookingInput`, which holds only the fields a visitor may fill in. A crafted request cannot set the status or ID of a booking.
+* **Off means off:** while booking is disabled, the server answers booking requests with 404. Hiding the form alone would still let direct requests through.
+* **Safe migration:** the migration that adds the unique index keeps older duplicate bookings instead of deleting them or failing.
+* **Secrets:** the bot token and the admin password come from configuration and are not stored in the repository.
 
----
+## Running locally
 
-### Continuous Integration / Continuous Deployment
+You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0).
 
-* **CI (GitHub Actions):** on every push to `main`, the pipeline checks out the code, restores dependencies, builds the solution, and runs the full test suite. A failing test fails the build and is visible directly on GitHub.
-* **CD (Render):** the app is deployed via a multi-stage Docker build. The build stage runs `dotnet test` before `dotnet publish`, so a failing test also blocks the Docker image from being produced — the final runtime image only ever contains code that passed its tests.
-* Note: GitHub Actions and the Render build currently run as two independent checks rather than one gating the other — a natural next step would be wiring Render's deploy to trigger only after GitHub Actions succeeds.
+1. Copy `appsettings.Example.json` to `appsettings.json`. Git ignores the copy.
+2. Set `AdminSettings:Password` to open the admin page at `/Admin`.
+3. Start the site:
 
----
+```bash
+dotnet run
+```
 
-### Testing
+It opens at <http://localhost:5216>. The SQLite database is created on the first start.
 
-Unit tests currently cover `MarkdownSanitizer`, verifying that Telegram Markdown special characters (`*`, `_`, `` ` ``) are correctly escaped in user-submitted text before being sent to the Telegram API.
+| Setting | Purpose |
+|---|---|
+| `AdminSettings:Password` | Password for `/Admin` |
+| `Booking:Enabled` | Accepts booking requests when `true`; off by default |
+| `TelegramSettings:BotToken`, `TelegramSettings:ChatId` | Where notifications are sent |
+| `ConnectionStrings:DefaultConnection` | SQLite connection string; `Data Source=mediator.db` by default |
+
+On a server, set them as environment variables with a double underscore, for example `Booking__Enabled`.
+
+### Switching booking on
+
+1. Uncomment the `booking-form` section in `Pages/Index.cshtml`.
+2. Set `Booking:Enabled` to `true`.
+
+## Tests
 
 ```bash
 dotnet test
 ```
-  
 
-  ## https://yulia-mediator.onrender.com/
+The integration tests run the whole site on a temporary SQLite database, with Telegram replaced by a stub. They cover:
 
-<img width="1882" height="949" alt="image" src="https://github.com/user-attachments/assets/32a1588c-61a2-4cde-9c2c-f274fe6d6138" />
+* saving a valid booking and rejecting a taken slot or a missing time
+* ten simultaneous requests for one slot, of which only one succeeds
+* attempts to set the status, ID or date of a booking through extra form fields
+* booking being off by default
+* the message shown for a wrong admin password
+* the unique index migration on a database that already has duplicates
 
-<img width="1918" height="457" alt="image" src="https://github.com/user-attachments/assets/2ab8e634-3a48-4c37-babe-a4774b7fe843" />
+Unit tests check that user input is escaped before it goes into a Telegram message.
 
-<img width="1918" height="869" alt="image" src="https://github.com/user-attachments/assets/ade31866-87bc-4ff1-875b-6d94cfca4a57" />
+## CI and deployment
 
-<img width="1895" height="863" alt="image" src="https://github.com/user-attachments/assets/a22ace0d-50f5-4ff9-8b9a-84e9383191f1" />
+* **GitHub Actions** builds the solution and runs the tests on every push to `main`.
+* **Render** builds the multi-stage `Dockerfile`, which runs the tests again before publishing. A failing test stops the deployment.
 
+## Project structure
 
-
-
+* `Pages/`: the public page, the admin page and the layout
+* `Models/`: the EF Core context, the `Booking` entity and the `BookingInput` form model
+* `Migrations/`: database migrations
+* `Utilities/`: `MarkdownSanitizer` for Telegram messages
+* `MediatorSite.Tests/`: unit and integration tests
