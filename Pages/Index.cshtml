@@ -229,20 +229,20 @@
 
                     <div class="mb-3">
                         <label class="form-label fw-bold">Ваше имя</label>
-                        <input asp-for="Booking.CustomerName" class="form-control form-control-lg" placeholder="Иван Иванов" required />
-                        <span asp-validation-for="Booking.CustomerName" class="text-danger small"></span>
+                        <input asp-for="Input.CustomerName" class="form-control form-control-lg" placeholder="Иван Иванов" required />
+                        <span asp-validation-for="Input.CustomerName" class="text-danger small"></span>
                     </div>
 
                     <div class="mb-3">
-                        <label asp-for="Booking.Phone" class="form-label fw-medium">Номер телефона</label>
-                        <input asp-for="Booking.Phone"
+                        <label asp-for="Input.Phone" class="form-label fw-medium">Номер телефона</label>
+                        <input asp-for="Input.Phone"
                                id="phone-input"
                                type="tel"
                                class="form-control form-control-lg rounded-3"
                                placeholder="+7 (999) 000-00-00"
                                autocomplete="off"
                                required />
-                        <span asp-validation-for="Booking.Phone" class="text-danger small"></span>
+                        <span asp-validation-for="Input.Phone" class="text-danger small"></span>
                     </div>
 
                     <div class="row g-2 mb-3">
@@ -259,7 +259,7 @@
 
                     <div class="mb-3">
                         <label class="form-label fw-bold">Тема обращения / Комментарий</label>
-                        <textarea asp-for="Booking.SpecialRequests" class="form-control" rows="3" placeholder="Кратко опишите суть вашего вопроса..."></textarea>
+                        <textarea asp-for="Input.SpecialRequests" class="form-control" rows="3" placeholder="Кратко опишите суть вашего вопроса..."></textarea>
                     </div>
 
 

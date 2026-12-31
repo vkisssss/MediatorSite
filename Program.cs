@@ -50,3 +50,6 @@ app.UseAuthorization();
 app.MapRazorPages();
 
 app.Run();
+
+// Lets the tests start the site.
+public partial class Program { }

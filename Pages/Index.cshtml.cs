@@ -1,7 +1,9 @@
 ﻿using MediatorSite.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 using System.Text.Json;
 using MediatorSite.Utilities;
 
@@ -9,6 +11,8 @@ namespace MediatorSite.Pages;
 
 public class IndexModel : PageModel
 {
+    private const string SlotTakenMessage = "Выбранное время уже занято. Пожалуйста, выберите другой слот.";
+
     private readonly AppDbContext _context;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
@@ -27,7 +31,7 @@ public class IndexModel : PageModel
     }
 
     [BindProperty]
-    public Booking Booking { get; set; } = default!;
+    public BookingInput Input { get; set; } = new();
 
     [BindProperty]
     public string SelectedDate { get; set; } = string.Empty;
@@ -47,20 +51,21 @@ public class IndexModel : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
-        if (DateTime.TryParse($"{SelectedDate} {SelectedTime}", out DateTime fullDateTime))
+        // The form is commented out in Index.cshtml so that the site collects no personal data.
+        // Hiding it is not enough: without this check a direct request would still be saved.
+        if (!_configuration.GetValue<bool>("Booking:Enabled"))
         {
-            Booking.BookingDate = fullDateTime;
+            return NotFound();
         }
 
-        ModelState.Remove("Booking.BookingDate");
-
-        
-        bool isSlotTaken = await _context.Bookings
-            .AnyAsync(b => b.BookingDate == Booking.BookingDate);
-
-        if (isSlotTaken)
+        if (!DateTime.TryParseExact($"{SelectedDate} {SelectedTime}", "yyyy-MM-dd HH:mm",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime bookingDate))
         {
-            ModelState.AddModelError(string.Empty, "Выбранное время уже занято. Пожалуйста, выберите другой слот.");
+            ModelState.AddModelError(string.Empty, "Выберите дату и время встречи.");
+        }
+        else if (await _context.Bookings.AnyAsync(b => b.BookingDate == bookingDate))
+        {
+            ModelState.AddModelError(string.Empty, SlotTakenMessage);
         }
 
         if (!ModelState.IsValid)
@@ -70,14 +75,35 @@ public class IndexModel : PageModel
             return Page();
         }
 
-        _context.Bookings.Add(Booking);
-        await _context.SaveChangesAsync();
-       
+        var booking = new Booking
+        {
+            CustomerName = Input.CustomerName,
+            Phone = Input.Phone,
+            SpecialRequests = Input.SpecialRequests,
+            BookingDate = bookingDate
+        };
 
-        _logger.LogInformation("Новая заявка #{BookingId} успешно сохранена в БД.", Booking.BookingId);
+        _context.Bookings.Add(booking);
 
-       
-        await SendTelegramNotificationAsync(Booking);
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqliteException
+        {
+            SqliteExtendedErrorCode: SQLitePCL.raw.SQLITE_CONSTRAINT_UNIQUE
+        })
+        {
+            // Another visitor took the slot between the check above and the save.
+            _logger.LogWarning("Слот {BookingDate} заняли одновременно с этой заявкой.", bookingDate);
+            ModelState.AddModelError(string.Empty, SlotTakenMessage);
+            await OnGetAsync();
+            return Page();
+        }
+
+        _logger.LogInformation("Новая заявка #{BookingId} успешно сохранена в БД.", booking.BookingId);
+
+        await SendTelegramNotificationAsync(booking);
 
         TempData["SuccessMessage"] = "Ваша заявка успешно отправлена! Мы свяжемся с вами в ближайшее время.";
 

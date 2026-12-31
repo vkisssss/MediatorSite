@@ -11,4 +11,11 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<Booking> Bookings { get; set; }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        // The database has the last word on double bookings: a check in code alone
+        // lets two simultaneous requests take the same slot.
+        modelBuilder.Entity<Booking>().HasIndex(b => b.BookingDate).IsUnique();
+    }
 }

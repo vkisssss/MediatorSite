@@ -33,6 +33,7 @@ namespace MediatorSite.Migrations
 
                     b.Property<string>("Phone")
                         .IsRequired()
+                        .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SpecialRequests")
@@ -44,6 +45,9 @@ namespace MediatorSite.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("BookingId");
+
+                    b.HasIndex("BookingDate")
+                        .IsUnique();
 
                     b.ToTable("Bookings");
                 });

@@ -43,7 +43,7 @@ public class AdminModel : PageModel
             return RedirectToPage();
         }
 
-        ModelState.AddModelError(string.Empty, "Íåâåðíûé ïàðîëü!");
+        ModelState.AddModelError(string.Empty, "Неверный пароль!");
         return Page();
     }
 
